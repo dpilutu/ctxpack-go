@@ -90,3 +90,42 @@ func loadFile(path, id string) (Snippet, error) {
 	text := strings.TrimRight(body.String(), "\n")
 	return Snippet{ID: id, Text: text, Score: score, Tokens: EstimateTokens(text)}, nil
 }
+
+func Fit(snippets []Snippet, budget int, separator string) (Result, error) {
+	if budget < 0 {
+		return Result{}, fmt.Errorf("budget must be >= 0")
+	}
+	items := append([]Snippet(nil), snippets...)
+	for i := range items {
+		if items[i].Tokens <= 0 {
+			items[i].Tokens = EstimateTokens(items[i].Text)
+		}
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].Score == items[j].Score {
+			return items[i].ID < items[j].ID
+		}
+		return items[i].Score > items[j].Score
+	})
+
+	separatorTokens := EstimateTokens(separator)
+	remaining := budget
+	parts := []string{}
+	res := Result{Budget: budget}
+	for _, item := range items {
+		cost := item.Tokens
+		if len(parts) > 0 {
+			cost += separatorTokens
+		}
+		if cost > remaining {
+			res.Skipped = append(res.Skipped, item.ID)
+			continue
+		}
+		parts = append(parts, item.Text)
+		res.Included = append(res.Included, item.ID)
+		remaining -= cost
+	}
+	res.Used = budget - remaining
+	res.Text = strings.Join(parts, separator)
+	return res, nil
+}
